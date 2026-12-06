@@ -20,7 +20,7 @@ const Store = (() => {
     if(!isObj(s)||s.version!==1||!isObj(s.profile)||!str(s.profile.name,60)||!str(s.profile.baby,60)||!["ml","oz"].includes(s.profile.unit)) throw Error("Not a supported Alice’s Day backup.");
     const checks = [
       arr(s.tasks,x=>validDay(x.day)&&str(x.title,200)&&typeof x.done==="boolean"),
-      arr(s.events,x=>validDay(x.day)&&validTime(x.time)&&str(x.title,200)&&str(x.note)),
+      arr(s.events,x=>validDay(x.day)&&validTime(x.time)&&str(x.title,200)&&str(x.note)&&(x.category===undefined||["Other","Feed","Appointment","Reminder"].includes(x.category))),
       arr(s.feeds,x=>validDT(x.at)&&["Breast","Bottle","Expressed milk","Other"].includes(x.type)&&["","Left","Right","Both"].includes(x.side)&& (x.amount===null||nonneg(x.amount)) && ["ml","oz"].includes(x.unit)&&(x.minutes===null||nonneg(x.minutes))&&str(x.note)),
       arr(s.nappies,x=>validDT(x.at)&&["Wet","Dirty","Both","Dry"].includes(x.type)&&str(x.note)),
       arr(s.sleeps,x=>validDT(x.start)&&(x.end===null||(validDT(x.end)&&new Date(x.end)>new Date(x.start)))&&str(x.note)),

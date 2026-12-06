@@ -1,5 +1,5 @@
 /* Offline app shell. Change the version when releasing updated assets. */
-const CACHE="alices-day-v1";
+const CACHE="alices-day-v2";
 const ASSETS=["./","./index.html","./styles.css","./store.js","./app.js","./manifest.webmanifest","./icon.svg"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))));
 self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("alices-day-")&&k!==CACHE).map(k=>caches.delete(k))))));

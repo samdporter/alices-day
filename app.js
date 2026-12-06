@@ -4,7 +4,6 @@
   const main=$("#main"), dialog=$("#editor"), form=$("#edit-form");
   const esc = x => String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   let page="today", selected=Store.day(), pending=null, toastTimer;
-  let activeList=null;
   const data=()=>Store.data;
   const dateLabel = d => new Date(d+"T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
   const clock = dt=>dt.slice(11);
@@ -37,16 +36,20 @@
     return '<div class="stats">'+stat(feeds.length,"Feeds")+stat(measured?amounts:"—","Recorded milk")+stat(nappies.length,"Nappies")+stat(Store.duration(sleep),"Sleep logged")+'</div>';
   }
   function feedMeta(x){return [x.side,x.amount===null?"":x.amount+" "+x.unit,x.minutes===null?"":x.minutes+" min",x.note].filter(Boolean).join(" · ");}
-  function latestFeed(){const f=data().feeds.filter(x=>x.at<=Store.day()+"T"+Store.time()).sort((a,b)=>byTime(b.at,a.at))[0];return f?dateTime(f.at)+" · "+f.type+(feedMeta(f)?" · "+feedMeta(f):""):"No feeds logged yet.";}
+  function latestFeed(){
+    const now=Store.day()+"T"+Store.time();
+    const f=data().feeds.filter(x=>x.at<=now).sort((a,b)=>byTime(b.at,a.at))[0];
+    return f?dateTime(f.at)+" · "+f.type+" · "+Store.duration(Store.minutes(f.at,now))+" ago"+(feedMeta(f)?" · "+feedMeta(f):""):"No feeds logged yet.";
+  }
   function today(){
     const s=data(), tasks=s.tasks.filter(x=>x.day===selected), done=tasks.filter(x=>x.done).length;
     const agenda=s.events.filter(x=>x.day===selected).sort((a,b)=>byTime(a.time,b.time));
     return intro(selected===Store.day()?"TODAY":"YOUR DAY",dateLabel(selected),"A little space for everything that matters.")+datebar()+
       card("Quick log",'<div class="quick-grid">'+quick("add-feed","🍼","Feed")+quick("add-nappy","♡","Nappy")+quick("add-sleep","☾","Sleep")+quick("add-event","◷","Plan")+'</div>')+
-      card("Baby at a glance",summary()+'<p class="help" style="margin-top:12px">Last feed: '+esc(latestFeed())+'</p>',action("open-baby","View log"))+
+      card("Baby at a glance",summary()+'<p class="help" data-last-feed style="margin-top:12px">Last feed: '+esc(latestFeed())+'</p>',action("open-baby","View log"))+
       card("To-do list",'<p class="help">'+done+' of '+tasks.length+' completed</p><div class="progress" role="progressbar" aria-label="Tasks complete" aria-valuenow="'+done+'" aria-valuemax="'+Math.max(tasks.length,1)+'"><span style="width:'+(tasks.length?done/tasks.length*100:0)+'%"></span></div>'+
         (tasks.map(x=>item(x.title,"",editBtns("task",x.id),checkbox("task",x),x.done)).join("")||empty("Nothing planned yet. Add something small."))+
-        (tasks.some(x=>!x.done)?'<div class="inline" style="margin-top:10px">'+action("move-tasks","Move unfinished to tomorrow")+'</div>':""),action("add-task","+ Task"))+
+        '<div class="inline" style="margin-top:10px">'+(tasks.some(x=>!x.done)?action("move-tasks","Move unfinished to tomorrow"):"")+(s.tasks.some(x=>x.day===Store.shift(selected,-1))?action("copy-tasks","Copy yesterday’s tasks"):"")+'</div>',action("add-task","+ Task"))+
       card("Schedule",agenda.map(x=>item(x.time+" · "+x.title,x.note,editBtns("event",x.id))).join("")||empty("No appointments or plans for this day."),action("add-event","+ Plan"))+
       card("Notes",s.notes[selected]?'<p class="item-content" style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(s.notes[selected])+'</p>':empty("Anything you want to remember."),action("edit-note","Edit"));
   }
@@ -55,8 +58,10 @@
     const nappies=s.nappies.filter(x=>x.at.startsWith(selected)).sort((a,b)=>byTime(b.at,a.at));
     const sleeps=s.sleeps.filter(x=>x.start<Store.shift(selected,1)+"T00:00"&&(!x.end||x.end>selected+"T00:00")).sort((a,b)=>byTime(b.start,a.start));
     const running=s.sleeps.find(x=>!x.end);
+    const planned=s.events.filter(x=>x.day===selected&&x.category==="Feed").sort((a,b)=>byTime(a.time,b.time));
     return intro("BABY CARE",s.profile.baby?s.profile.baby+"'s diary":"Baby diary","Record what happened, whenever it suits you.")+datebar()+card("Daily totals",summary())+
-      card("Feeding log",'<p class="help" style="margin-bottom:10px">Last feed: '+esc(latestFeed())+'</p>'+(feeds.map(x=>item(clock(x.at)+" · "+x.type,feedMeta(x),editBtns("feed",x.id))).join("")||empty("No feeds recorded for this day.")),action("add-feed","+ Feed"))+
+      card("Feeding log",'<p class="help" data-last-feed style="margin-bottom:10px">Last feed: '+esc(latestFeed())+'</p>'+(feeds.map(x=>item(clock(x.at)+" · "+x.type,feedMeta(x),editBtns("feed",x.id))).join("")||empty("No feeds recorded for this day.")),action("add-feed","+ Feed"))+
+      card("Feeding plans",'<p class="help" style="margin-bottom:10px">Optional reminders you choose yourself. Actual feeds belong in the log above.</p>'+(planned.map(x=>item(x.time+" · "+x.title,x.note,editBtns("event",x.id))).join("")||empty("No feeds planned for this day.")),action("plan-feed","+ Plan feed"))+
       card("Nappies",nappies.map(x=>item(clock(x.at)+" · "+x.type,x.note,editBtns("nappy",x.id))).join("")||empty("No nappies recorded for this day."),action("add-nappy","+ Nappy"))+
       card("Sleep",(running?'<div class="stack" style="margin-bottom:12px"><p class="help">Ongoing sleep since '+esc(dateTime(running.start))+'</p>'+action("end-sleep","End sleep now","primary",running.id)+'</div>':"")+
         (sleeps.map(x=>item(dateTime(x.start),x.end?dateTime(x.end)+" · "+Store.duration(Store.minutes(x.start,x.end))+(x.note?" · "+x.note:""):"In progress"+(x.note?" · "+x.note:""),editBtns("sleep",x.id))).join("")||empty("No sleep recorded for this day.")),action("add-sleep","+ Sleep"))+
@@ -99,8 +104,8 @@
       x=s.tasks.find(t=>t.id===id);label="task";fields=titleField(x?.title)+input("day","Day",x?.day||selected,"date","required");
       apply=v=>record("tasks",{title:required(v.title),day:v.day,done:x?.done||false});
     }else if(kind==="event"){
-      x=s.events.find(t=>t.id===id);label="plan";fields=titleField(x?.title)+input("day","Day",x?.day||selected,"date","required")+input("time","Time",x?.time||Store.time(),"time","required")+textarea("note","Details (optional)",x?.note);
-      apply=v=>record("events",{title:required(v.title),day:v.day,time:v.time,note:v.note});
+      x=s.events.find(t=>t.id===id);label="plan";fields=titleField(x?.title||(group==="feed"?"Feed":""))+select("category","Category",x?.category||(group==="feed"?"Feed":"Other"),["Other","Feed","Appointment","Reminder"])+input("day","Day",x?.day||selected,"date","required")+input("time","Time",x?.time||Store.time(),"time","required")+textarea("note","Details (optional)",x?.note);
+      apply=v=>record("events",{title:required(v.title),day:v.day,time:v.time,note:v.note,category:v.category});
     }else if(kind==="feed"){
       x=s.feeds.find(t=>t.id===id);label="feed";
       fields=input("at","Feeding date & time",x?.at||todayTime(),"datetime-local","required")+select("type","Feeding type",x?.type||"Breast",["Breast","Bottle","Expressed milk","Other"])+select("side","Breast side (optional)",x?.side||"",["","Left","Right","Both"])+input("amount","Milk amount (optional)",x?.amount??"","number",'min="0" step="any" inputmode="decimal"')+select("unit","Amount unit",x?.unit||s.profile.unit,["ml","oz"])+input("minutes","Duration in minutes (optional)",x?.minutes??"","number",'min="0" step="1" inputmode="numeric"')+textarea("note","Notes (optional)",x?.note);
@@ -140,6 +145,11 @@
     if(a==="close"){dialog.close();return;}
     if(a==="prev-day"||a==="next-day"||a==="today"){selected=a==="today"?Store.day():Store.shift(selected,a==="prev-day"?-1:1);render();return;}
     if(a==="open-baby"){navigate("baby");return;}
+    if(a==="plan-feed"){editor("event","","feed");return;}
+    if(a==="copy-tasks"){mutate(d=>{
+      const existing=new Set(d.tasks.filter(x=>x.day===selected).map(x=>x.title.toLowerCase()));
+      d.tasks.filter(x=>x.day===Store.shift(selected,-1)).forEach(x=>{const key=x.title.toLowerCase();if(!existing.has(key)){d.tasks.push({id:Store.id(),day:selected,title:x.title,done:false});existing.add(key);}});
+    },"Copied yesterday’s tasks");return;}
     if(a==="edit-note"){open("Daily notes",textarea("note","Notes",data().notes[selected],5000),v=>Store.change(d=>{if(v.note.trim())d.notes[selected]=v.note;else delete d.notes[selected];}));return;}
     if(a==="move-tasks"){if(confirm("Move all unfinished tasks to tomorrow?"))mutate(d=>d.tasks.forEach(x=>{if(x.day===selected&&!x.done)x.day=Store.shift(selected,1);}),"Moved to tomorrow");return;}
     if(a==="end-sleep"){const now=Store.day()+"T"+Store.time();const x=data().sleeps.find(x=>x.id===id);if(!x||now<=x.start){notify("End time must be after start. Edit the sleep to adjust it.");return;}mutate(d=>{d.sleeps.find(x=>x.id===id).end=now;});return;}
@@ -171,5 +181,6 @@
   let lastToday=Store.day();
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!dialog.open&&page!=="settings"){if(selected===lastToday)selected=Store.day();lastToday=Store.day();render();}});
   render();
+  setInterval(()=>{if(!document.hidden)document.querySelectorAll("[data-last-feed]").forEach(el=>{el.textContent="Last feed: "+latestFeed();});},60000);
   if("serviceWorker" in navigator && location.protocol==="https:")navigator.serviceWorker.register("./sw.js").catch(()=>{});
 })();
